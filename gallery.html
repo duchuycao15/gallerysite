@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Studio — Archive</title>
+
+<!-- Google Fonts: DM Mono for body text, Playfair Display italic for photo titles -->
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400&family=Playfair+Display:ital@1&display=swap" rel="stylesheet">
+
+<style>
+  /* Reset: remove default browser margin/padding and use border-box sizing on all elements */
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  /* ─── Design Tokens ───────────────────────────────────────────────────────
+     These CSS variables define the color palette.
+     Note: --white is actually near-black and --black is near-white
+     because this is a dark theme — the names reflect their *roles*
+     (background vs foreground), not their literal colors.
+  ────────────────────────────────────────────────────────────────────────── */
+  :root {
+    --white: #0a0a0a;   /* page background (very dark) */
+    --black: #f0f0f0;   /* primary text color (very light) */
+    --mid:   #666;      /* secondary / muted text */
+    --light: #222;      /* subtle borders and dividers */
+  }
+
+  /* Base page styles */
+  html, body {
+    background: var(--white);
+    color: var(--black);
+    font-family: 'DM Mono', monospace;
+    font-weight: 300;
+    min-height: 100%;
+  }
+
+  /* ─── Header ─────────────────────────────────────────────────────────────
+     Fixed to the top so it stays visible while scrolling.
+     Three columns: site name | nav links | photo count
+  ────────────────────────────────────────────────────────────────────────── */
+  header {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 50; /* sits above gallery content */
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 2rem 2.5rem;
+    background: var(--white);
+  }
+
+  /* Studio name / logo text */
+  .site-name {
+    font-size: 0.7rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  /* Horizontal nav link list */
+  .site-nav {
+    display: flex;
+    gap: 2.5rem;
+    list-style: none;
+  }
+
+  /* Individual nav links — muted by default, full color on hover/active */
+  .site-nav a {
+    text-decoration: none;
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--mid);
+    transition: color 0.2s;
+  }
+  .site-nav a:hover, .site-nav a.active { color: var(--black); }
+
+  /* Live photo count shown top-right (e.g. "18 photos") */
+  .photo-count {
+    font-size: 0.65rem;
+    color: var(--mid);
+  }
+
+  /* ─── Filter Bar ──────────────────────────────────────────────────────────
+     Fixed just below the header. Contains category buttons.
+     z-index: 49 keeps it below the header (z-index: 50) but above the gallery.
+     overflow-x: auto allows horizontal scrolling on small screens.
+  ────────────────────────────────────────────────────────────────────────── */
+  .filter-bar {
+    position: fixed;
+    top: 5.5rem; left: 0; right: 0;
+    z-index: 49;
+    display: flex;
+    gap: 0;
+    padding: 0 2.5rem;
+    background: var(--white);
+    border-bottom: 1px solid var(--light);
+    overflow-x: auto;
+  }
+
+  /* Each category filter button */
+  .filter-btn {
+    padding: 0.8rem 1.5rem 0.8rem 0;
+    background: none;
+    border: none;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.62rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--mid);
+    cursor: pointer;
+    white-space: nowrap;
+    /* Bottom border trick: transparent by default, shows on active */
+    border-bottom: 1px solid transparent;
+    margin-bottom: -1px; /* overlaps the filter-bar's own border-bottom */
+    transition: color 0.2s, border-color 0.2s;
+  }
+  .filter-btn:hover { color: var(--black); }
+  /* Active state: white bottom border acts as an underline indicator */
+  .filter-btn.active { color: var(--black); border-bottom-color: var(--black); }
+
+  /* ─── Gallery Grid ────────────────────────────────────────────────────────
+     CSS multi-column layout creates a masonry-like effect.
+     Photos naturally flow into columns at their native aspect ratios.
+     Top padding (10rem) clears the fixed header + filter bar.
+  ────────────────────────────────────────────────────────────────────────── */
+  main {
+    padding: 10rem 2.5rem 4rem;
+    columns: 3;       /* 3 columns on desktop */
+    column-gap: 0.75rem;
+  }
+
+  /* Responsive: fewer columns on smaller screens */
+  @media (max-width: 900px) { main { columns: 2; } }
+  @media (max-width: 560px) { main { columns: 1; } }
+
+  /* Individual photo card */
+  .photo-item {
+    break-inside: avoid; /* prevents a photo from splitting across columns */
+    margin-bottom: 0.75rem;
+    position: relative;  /* anchor for the absolute .photo-meta overlay */
+    cursor: pointer;
+    display: block;
+    overflow: hidden;    /* clips the image during hover transitions */
+  }
+
+  /* The photo image itself */
+  .photo-item img {
+    width: 100%;
+    display: block; /* removes inline gap below image */
+    transition: opacity 0.4s ease;
+    filter: grayscale(8%); /* very subtle desaturation for a cohesive look */
+  }
+
+  /* Slight dim on hover to signal interactivity */
+  .photo-item:hover img { opacity: 0.88; }
+
+  /* ─── Photo Hover Overlay ─────────────────────────────────────────────────
+     Gradient overlay that fades in on hover, revealing title and year.
+     Uses absolute positioning to sit on top of the image.
+  ────────────────────────────────────────────────────────────────────────── */
+  .photo-meta {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    padding: 1.5rem 0.9rem 0.7rem;
+    /* Dark gradient fades from bottom so text stays readable */
+    background: linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 100%);
+    opacity: 0;             /* hidden by default */
+    transition: opacity 0.3s;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+  }
+
+  /* Reveal the overlay when hovering the parent card */
+  .photo-item:hover .photo-meta { opacity: 1; }
+
+  /* Photo title in italic serif for an editorial feel */
+  .photo-title {
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-size: 0.85rem;
+    color: #fff;
+    line-height: 1.3;
+  }
+
+  /* Year shown in small muted text, right-aligned */
+  .photo-year {
+    font-size: 0.55rem;
+    letter-spacing: 0.1em;
+    color: rgba(255,255,255,0.65);
+  }
+
+  /* ─── Lightbox ────────────────────────────────────────────────────────────
+     Full-screen overlay that shows a single enlarged photo.
+     Hidden by default (opacity: 0 + pointer-events: none).
+     Adding the `.open` class makes it visible and interactive.
+  ────────────────────────────────────────────────────────────────────────── */
+  .lightbox {
+    position: fixed;
+    inset: 0;          /* shorthand for top/right/bottom/left: 0 */
+    z-index: 200;      /* highest layer — above everything else */
+    background: #0a0a0a;
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    pointer-events: none;   /* non-interactive when hidden */
+    transition: opacity 0.35s ease;
+  }
+
+  /* When .open is added by JS, the lightbox fades in and becomes clickable */
+  .lightbox.open {
+    opacity: 1;
+    pointer-events: all;
+  }
+
+  /* Top bar of the lightbox: photo info on left, controls on right */
+  .lb-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.5rem 2.5rem;
+    flex-shrink: 0; /* prevents header from shrinking when image is tall */
+  }
+
+  /* Left side: title + subtitle stacked vertically */
+  .lb-info { display: flex; flex-direction: column; gap: 0.25rem; }
+
+  /* Large italic title of the open photo */
+  .lb-title {
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-size: 1.1rem;
+  }
+
+  /* Subtitle: location · year · category */
+  .lb-sub {
+    font-size: 0.6rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--mid);
+  }
+
+  /* Right side: prev button, counter, next button, close button */
+  .lb-controls {
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+  }
+
+  /* Prev / Next navigation arrows */
+  .lb-arrow {
+    background: none;
+    border: none;
+    font-size: 0.65rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--mid);
+    cursor: pointer;
+    transition: color 0.2s;
+    font-family: 'DM Mono', monospace;
+  }
+  .lb-arrow:hover { color: var(--black); }
+
+  /* Close button with a subtle border */
+  .lb-close {
+    background: none;
+    border: 1px solid #333;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.6rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--mid);
+    cursor: pointer;
+    padding: 0.5rem 1.2rem;
+    transition: all 0.2s;
+  }
+  .lb-close:hover { border-color: var(--black); color: var(--black); }
+
+  /* The area that holds and centers the enlarged photo */
+  .lb-image-wrap {
+    flex: 1;           /* fills all remaining vertical space */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 2.5rem 2rem;
+    overflow: hidden;
+  }
+
+  /* The enlarged image — constrained to fit the viewport */
+  .lb-image-wrap img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    display: block;
+    transition: opacity 0.2s; /* fades in after loading */
+  }
+
+  /* "3 / 18" counter between prev and next */
+  .lb-counter {
+    font-size: 0.6rem;
+    letter-spacing: 0.12em;
+    color: var(--mid);
+  }
+
+  /* ─── Footer ──────────────────────────────────────────────────────────────*/
+  footer {
+    padding: 2rem 2.5rem;
+    border-top: 1px solid var(--light);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  footer span {
+    font-size: 0.6rem;
+    letter-spacing: 0.1em;
+    color: var(--mid);
+  }
+
+  /* Utility: used when a filtered category hides an item */
+  .photo-item.hidden { display: none; }
+
+  /* Placeholder background while lazy images are loading */
+  .photo-item img.loading {
+    background: #1a1a1a;
+    min-height: 200px;
+  }
+</style>
+</head>
+<body>
+
+<!-- ─── Header ───────────────────────────────────────────────────────────── -->
+<header>
+  <span class="site-name">Studio Archive</span>
+  <ul class="site-nav">
+    <li><a href="#" class="active">Gallery</a></li>
+    <li><a href="#">About</a></li>
+    <li><a href="#">Contact</a></li>
+  </ul>
+  <!-- Updated dynamically by JS to reflect the filtered count -->
+  <span class="photo-count" id="photoCount">— photos</span>
+</header>
+
+<!-- ─── Filter Bar ───────────────────────────────────────────────────────── -->
+<!-- data-filter attribute is read by JS to know which category to show -->
+<div class="filter-bar">
+  <button class="filter-btn active" data-filter="all">All</button>
+  <button class="filter-btn" data-filter="landscape">Landscape</button>
+  <button class="filter-btn" data-filter="portrait">Portrait</button>
+  <button class="filter-btn" data-filter="urban">Urban</button>
+  <button class="filter-btn" data-filter="abstract">Abstract</button>
+  <button class="filter-btn" data-filter="nature">Nature</button>
+</div>
+
+<!-- ─── Gallery ──────────────────────────────────────────────────────────── -->
+<!-- Photo cards are injected here by buildGallery() in JS -->
+<main id="gallery"></main>
+
+<!-- ─── Footer ───────────────────────────────────────────────────────────── -->
+<footer>
+  <span>© 2024 Studio Archive</span>
+  <span>All images reserved</span>
+</footer>
+
+<!-- ─── Lightbox ─────────────────────────────────────────────────────────── -->
+<!-- Hidden by default; JS adds/removes the "open" class to show/hide it -->
+<div class="lightbox" id="lightbox">
+  <div class="lb-header">
+    <!-- Photo metadata: title and location · year · category -->
+    <div class="lb-info">
+      <span class="lb-title" id="lbTitle">—</span>
+      <span class="lb-sub" id="lbSub">—</span>
+    </div>
+    <!-- Navigation controls -->
+    <div class="lb-controls">
+      <button class="lb-arrow" id="lbPrev">← Prev</button>
+      <span class="lb-counter" id="lbCounter">1 / 1</span>
+      <button class="lb-arrow" id="lbNext">Next →</button>
+      <button class="lb-close" id="lbClose">Close</button>
+    </div>
+  </div>
+  <!-- The enlarged photo is displayed here -->
+  <div class="lb-image-wrap">
+    <img id="lbImg" src="" alt="">
+  </div>
+</div>
+
+<script>
+  // ─── Photo Data ──────────────────────────────────────────────────────────
+  // Each object represents one photo in the gallery.
+  // Fields:
+  //   id    — unique identifier (unused in logic but useful for future features)
+  //   src   — image URL (using picsum.photos with a seed for consistent results)
+  //   title — displayed in hover overlay and lightbox header
+  //   loc   — location shown in lightbox subtitle
+  //   year  — year shown in hover overlay and lightbox subtitle
+  //   cat   — category used for filtering (must match a data-filter value)
+  const photos = [
+    { id:1,  src:'https://picsum.photos/seed/arch1/900/600',  title:'Concrete Geometry', loc:'São Paulo',    year:'2023', cat:'urban'     },
+    { id:2,  src:'https://picsum.photos/seed/port1/600/900',  title:'Still Life I',      loc:'Studio',       year:'2024', cat:'portrait'  },
+    { id:3,  src:'https://picsum.photos/seed/land2/900/500',  title:'Low Tide',          loc:'Faroe Islands', year:'2022', cat:'landscape' },
+    { id:4,  src:'https://picsum.photos/seed/abs1/800/800',   title:'Fragment',          loc:'—',            year:'2023', cat:'abstract'  },
+    { id:5,  src:'https://picsum.photos/seed/nat1/900/600',   title:'After Rain',        loc:'Kyoto',        year:'2023', cat:'nature'    },
+    { id:6,  src:'https://picsum.photos/seed/urb2/800/600',   title:'Grid #4',           loc:'Tokyo',        year:'2024', cat:'urban'     },
+    { id:7,  src:'https://picsum.photos/seed/port2/600/800',  title:'Still Life II',     loc:'Studio',       year:'2024', cat:'portrait'  },
+    { id:8,  src:'https://picsum.photos/seed/land3/1000/600', title:'High Pass',         loc:'Patagonia',    year:'2021', cat:'landscape' },
+    { id:9,  src:'https://picsum.photos/seed/abs2/700/700',   title:'Dissolve',          loc:'—',            year:'2022', cat:'abstract'  },
+    { id:10, src:'https://picsum.photos/seed/nat2/800/600',   title:'Understory',        loc:'Olympic NP',   year:'2023', cat:'nature'    },
+    { id:11, src:'https://picsum.photos/seed/urb3/700/900',   title:'Elevation',         loc:'Chicago',      year:'2022', cat:'urban'     },
+    { id:12, src:'https://picsum.photos/seed/land4/900/550',  title:'Salt Flats',        loc:'Bolivia',      year:'2020', cat:'landscape' },
+    { id:13, src:'https://picsum.photos/seed/port3/600/750',  title:'Self',              loc:'Studio',       year:'2024', cat:'portrait'  },
+    { id:14, src:'https://picsum.photos/seed/abs3/800/600',   title:'Threshold',         loc:'—',            year:'2023', cat:'abstract'  },
+    { id:15, src:'https://picsum.photos/seed/nat3/900/600',   title:'Tide Pool',         loc:'Oregon',       year:'2022', cat:'nature'    },
+    { id:16, src:'https://picsum.photos/seed/urb4/800/550',   title:'Underpass',         loc:'Berlin',       year:'2023', cat:'urban'     },
+    { id:17, src:'https://picsum.photos/seed/land5/950/600',  title:'Winter Silence',    loc:'Iceland',      year:'2024', cat:'landscape' },
+    { id:18, src:'https://picsum.photos/seed/port4/580/800',  title:'Reverie',           loc:'Studio',       year:'2023', cat:'portrait'  },
+  ];
+
+  // ─── DOM References ──────────────────────────────────────────────────────
+  // Cache these once so we don't query the DOM repeatedly
+  const gallery    = document.getElementById('gallery');
+  const lightbox   = document.getElementById('lightbox');
+  const lbImg      = document.getElementById('lbImg');
+  const lbTitle    = document.getElementById('lbTitle');
+  const lbSub      = document.getElementById('lbSub');
+  const lbCounter  = document.getElementById('lbCounter');
+  const photoCount = document.getElementById('photoCount');
+
+  // ─── State ───────────────────────────────────────────────────────────────
+  let currentIndex  = 0;       // index of the open photo within visiblePhotos
+  let visiblePhotos = photos;  // the filtered subset currently shown
+
+  // ─── buildGallery(filter) ────────────────────────────────────────────────
+  // Clears and re-renders the gallery based on the selected category filter.
+  // Called on page load and whenever a filter button is clicked.
+  function buildGallery(filter) {
+    // If "all" is selected show every photo, otherwise filter by category
+    visiblePhotos = filter === 'all' ? photos : photos.filter(p => p.cat === filter);
+
+    // Clear existing cards
+    gallery.innerHTML = '';
+
+    // Update the header count
+    photoCount.textContent = `${visiblePhotos.length} photos`;
+
+    // Create and append a card element for each visible photo
+    visiblePhotos.forEach((p, i) => {
+      const item = document.createElement('div');
+      item.className = 'photo-item';
+      item.dataset.index = i;
+
+      // Build card HTML: lazy-loaded image + hover overlay
+      item.innerHTML = `
+        <img src="${p.src}" alt="${p.title}" loading="lazy">
+        <div class="photo-meta">
+          <span class="photo-title">${p.title}</span>
+          <span class="photo-year">${p.year}</span>
+        </div>`;
+
+      // Clicking a card opens the lightbox at this photo's index
+      item.addEventListener('click', () => openLightbox(i));
+      gallery.appendChild(item);
+    });
+  }
+
+  // ─── openLightbox(index) ─────────────────────────────────────────────────
+  // Opens the lightbox overlay and shows the photo at the given index.
+  function openLightbox(index) {
+    currentIndex = index;
+    updateLightbox();
+    lightbox.classList.add('open');          // triggers CSS fade-in
+    document.body.style.overflow = 'hidden'; // prevent background scroll
+  }
+
+  // ─── closeLightbox() ─────────────────────────────────────────────────────
+  // Hides the lightbox and restores background scrolling.
+  function closeLightbox() {
+    lightbox.classList.remove('open');
+    document.body.style.overflow = '';
+  }
+
+  // ─── updateLightbox() ────────────────────────────────────────────────────
+  // Updates the lightbox image and metadata to match currentIndex.
+  // The image briefly fades out then in to smooth the transition.
+  function updateLightbox() {
+    const p = visiblePhotos[currentIndex];
+
+    // Fade the image out before swapping the src
+    lbImg.style.opacity = 0;
+
+    // Request a higher-resolution version for the lightbox view
+    // (replaces width segments in the URL with 1400)
+    lbImg.src = p.src
+      .replace('/900/', '/1400/')
+      .replace('/800/', '/1400/')
+      .replace('/700/', '/1400/');
+
+    // Fade back in once the new image has loaded
+    lbImg.onload = () => { lbImg.style.opacity = 1; };
+
+    // Update text metadata
+    lbTitle.textContent = p.title;
+    lbSub.textContent   = `${p.loc} · ${p.year} · ${p.cat}`;
+
+    // Update "3 / 18" style counter (1-based for display)
+    lbCounter.textContent = `${currentIndex + 1} / ${visiblePhotos.length}`;
+  }
+
+  // ─── Lightbox Button Listeners ───────────────────────────────────────────
+  document.getElementById('lbClose').addEventListener('click', closeLightbox);
+
+  // Previous photo: wraps around to the last photo if at the beginning
+  document.getElementById('lbPrev').addEventListener('click', () => {
+    currentIndex = (currentIndex - 1 + visiblePhotos.length) % visiblePhotos.length;
+    updateLightbox();
+  });
+
+  // Next photo: wraps around to the first photo if at the end
+  document.getElementById('lbNext').addEventListener('click', () => {
+    currentIndex = (currentIndex + 1) % visiblePhotos.length;
+    updateLightbox();
+  });
+
+  // ─── Keyboard Navigation ─────────────────────────────────────────────────
+  // Only active while the lightbox is open.
+  document.addEventListener('keydown', e => {
+    if (!lightbox.classList.contains('open')) return;
+    if (e.key === 'Escape')     closeLightbox();
+    if (e.key === 'ArrowLeft')  { currentIndex = (currentIndex - 1 + visiblePhotos.length) % visiblePhotos.length; updateLightbox(); }
+    if (e.key === 'ArrowRight') { currentIndex = (currentIndex + 1) % visiblePhotos.length; updateLightbox(); }
+  });
+
+  // ─── Filter Button Listeners ─────────────────────────────────────────────
+  // When a filter button is clicked, mark it active and re-render the gallery.
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      // Remove active state from all buttons
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+      // Mark the clicked button as active
+      btn.classList.add('active');
+      // Re-render gallery with the selected filter
+      buildGallery(btn.dataset.filter);
+    });
+  });
+
+  // ─── Init ────────────────────────────────────────────────────────────────
+  // Build the gallery on page load with no filter applied (show all photos)
+  buildGallery('all');
+</script>
+</body>
+</html>
